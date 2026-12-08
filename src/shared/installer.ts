@@ -3,7 +3,7 @@ import * as path from "node:path";
 import { Edition } from "./edition";
 import { GAMES } from "./games";
 import { ModType } from "./modTypes";
-import { isDocument, segmentsOf } from "./paths";
+import { DLCPACKS_PATH, isDocument, segmentsOf } from "./paths";
 
 export interface IInstallPlan {
   readonly modType: ModType;
@@ -25,6 +25,10 @@ const GAME_ROOT_FOLDERS = new Set(["update", "x64"]);
 const ASI_LOADER_NAMES = new Set(Object.values(GAMES).map((game) => game.asiLoader));
 
 const extensionOf = (filePath: string) => path.extname(filePath).toLowerCase();
+
+/** An ASI plugin, a script, or a file in a scripts folder. */
+const isPluginFile = (filePath: string) =>
+  PLUGIN_EXTENSIONS.has(extensionOf(filePath)) || segmentsOf(filePath).some((part) => part.toLowerCase() === "scripts");
 
 function variantOf(filePath: string): Edition | undefined {
   for (const folder of segmentsOf(filePath).slice(0, -1)) {
@@ -121,7 +125,7 @@ function planPlugins(files: readonly string[], edition: Edition): IInstallPlan {
       unplaced.push(file);
     }
   }
-  return { modType: ModType.Asi, copies, unplaced };
+  return shallowestPerDestination({ modType: ModType.Asi, copies, unplaced });
 }
 
 /**
@@ -135,7 +139,17 @@ export function planInstall(archiveFiles: readonly string[], edition: Edition, m
     edition,
   );
   if (files.some((file) => path.basename(file).toLowerCase() === "dlc.rpf")) {
-    return planPacks(files, modName);
+    const packs = planPacks(files, modName);
+    if (!packs.unplaced.some(isPluginFile)) {
+      return packs;
+    }
+    // plugins and scripts go to the game folder, so the whole mod does, with the packs at their dlcpacks path
+    const plugins = planPlugins(packs.unplaced, edition);
+    return {
+      modType: ModType.Asi,
+      copies: [...packs.copies.map((copy) => ({ ...copy, destination: path.join(DLCPACKS_PATH, copy.destination) })), ...plugins.copies],
+      unplaced: plugins.unplaced,
+    };
   }
   if (files.some((file) => extensionOf(file) === ".oiv")) {
     const packages = files.filter((file) => extensionOf(file) === ".oiv");
@@ -148,8 +162,8 @@ export function planInstall(archiveFiles: readonly string[], edition: Edition, m
   if (files.some((file) => extensionOf(file) === ".rpf")) {
     return planArchiveCopies(files);
   }
-  if (files.some((file) => PLUGIN_EXTENSIONS.has(extensionOf(file)) || segmentsOf(file).some((part) => part.toLowerCase() === "scripts"))) {
-    return shallowestPerDestination(planPlugins(files, edition));
+  if (files.some(isPluginFile)) {
+    return planPlugins(files, edition);
   }
   return { modType: ModType.Default, copies: [], replacer: files, unplaced: [] };
 }

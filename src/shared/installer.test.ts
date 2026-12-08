@@ -56,9 +56,30 @@ describe("planInstall", () => {
     });
 
     it("lists game files that aren't part of a pack as unplaced", () => {
-      const files = [archive("pack", "dlc.rpf"), archive("extra", "MyScript.asi")];
+      const files = [archive("pack", "dlc.rpf"), archive("extra", "handling.meta")];
 
       expect(planInstall(files, Edition.Enhanced, "Pack").unplaced).toEqual([files[1]]);
+    });
+
+    it("installs a pack that ships ASI plugins and scripts to the game folder, with the pack at its dlcpacks path", () => {
+      const files = [
+        archive("dismemberment", "dlc.rpf"),
+        "DismembermentASI.asi",
+        archive("scripts", "DismembermentRevanced.dll"),
+        archive("scripts", "DismembermentRevanced.ini"),
+        "README.txt",
+      ];
+
+      const plan = planInstall(files, Edition.Legacy, "Dismemberment Revanced");
+
+      expect(plan.modType).toBe(ModType.Asi);
+      expect(plan.copies).toEqual([
+        copy(files[0], archive("mods", "update", "x64", "dlcpacks", "dismemberment", "dlc.rpf")),
+        copy(files[1], "DismembermentASI.asi"),
+        copy(files[2], archive("scripts", "DismembermentRevanced.dll")),
+        copy(files[3], archive("scripts", "DismembermentRevanced.ini")),
+      ]);
+      expect(plan.unplaced).toEqual([]);
     });
   });
 
