@@ -133,6 +133,27 @@ describe("planInstall", () => {
     expect(planInstall(files, Edition.Enhanced, "RageOpenV").copies).toEqual([copy("RageOpenV.asi", "RageOpenV.asi")]);
   });
 
+  it("installs ScriptHookV without the ASI loaders its archive bundles", () => {
+    const files = [
+      archive("bin", "dinput8.dll"),
+      archive("bin", "NativeTrainer.asi"),
+      archive("bin", "ScriptHookV.dll"),
+      archive("bin", "xinput1_4.dll"),
+      "readme.txt",
+    ];
+
+    const plan = planInstall(files, Edition.Enhanced, "ScriptHookV_3889.0_1158.13");
+
+    expect(plan.copies).toEqual([copy(files[1], "NativeTrainer.asi"), copy(files[2], "ScriptHookV.dll")]);
+    expect(plan.unplaced).toEqual([]);
+  });
+
+  it("installs the ASI loader that comes with other plugins", () => {
+    const files = [archive("bin", "dinput8.dll"), archive("bin", "SomeMod.asi")];
+
+    expect(planInstall(files, Edition.Legacy, "Some Mod").copies).toEqual([copy(files[0], "dinput8.dll"), copy(files[1], "SomeMod.asi")]);
+  });
+
   it("installs a lone dinput8.dll ASI loader under the name Enhanced loads", () => {
     expect(planInstall(["dinput8.dll"], Edition.Enhanced, "Ultimate ASI Loader").copies).toEqual([copy("dinput8.dll", "xinput1_4.dll")]);
     expect(planInstall(["dinput8.dll"], Edition.Legacy, "Ultimate ASI Loader").copies).toEqual([copy("dinput8.dll", "dinput8.dll")]);

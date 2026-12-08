@@ -28,6 +28,12 @@ function gameBuildFor(gameVersion: string, edition: Edition): string | undefined
   return edition === Edition.Legacy ? `${build}.${revision}` : build;
 }
 
+/** The ScriptHookV zip linked from its download page; the SDK zip beside it is skipped. */
+export function scriptHookDownloadUrl(html: string, pageUrl: string): string | undefined {
+  const href = /href="([^"]*\/ScriptHookV_\d[^"]*\.zip)"/.exec(html)?.[1];
+  return href === undefined ? undefined : new URL(href, pageUrl).href;
+}
+
 /**
  * Whether ScriptHookV matches the game. Legacy needs the exact build; on Enhanced a hook for the game's build also
  * runs on its later revisions (1158.13 loads on 1158.16).

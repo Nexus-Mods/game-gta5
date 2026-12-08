@@ -7,6 +7,7 @@ import InstallDialog from "./InstallDialog";
 import { DEPLOYED_CHECK_EVENT, checkOpenIVPlugins, checkRageOpenV, checkScriptHookV, checkScriptHookVDotNet } from "./shared/checks";
 import { onDidDeploy, onDidPurge } from "./shared/deployHooks";
 import { Edition } from "./shared/edition";
+import { errorMessage } from "./shared/errors";
 import { GAMES, gameById, type IGameInfo } from "./shared/games";
 import { type IInstallPlan, planInstall } from "./shared/installer";
 import { getNameMap, merge, mergeTest } from "./shared/merge";
@@ -155,7 +156,9 @@ function main(context: types.IExtensionContext) {
   context.registerMigration((oldVersion) => markPackModsInModFolders(context.api, oldVersion));
 
   context.registerTest("gta5-scripthookv", "gamemode-activated", checkScriptHookV(context.api));
+  context.registerTest("gta5-scripthookv", DEPLOYED_CHECK_EVENT, checkScriptHookV(context.api));
   context.registerTest("gta5-rageopenv", "gamemode-activated", checkRageOpenV(context.api));
+  context.registerTest("gta5-rageopenv", DEPLOYED_CHECK_EVENT, checkRageOpenV(context.api));
   context.registerTest("gta5-openiv-plugins", "gamemode-activated", checkOpenIVPlugins(context.api));
   context.registerTest("gta5-scripthookvdotnet", "gamemode-activated", checkScriptHookVDotNet(context.api));
   context.registerTest("gta5-scripthookvdotnet", DEPLOYED_CHECK_EVENT, checkScriptHookVDotNet(context.api));
@@ -206,7 +209,7 @@ function main(context: types.IExtensionContext) {
 
     context.api.setStylesheet("gta5", path.join(__dirname, "style.scss"));
     util.installIconSet("gta5-icons", path.join(__dirname, "5mods.svg")).catch((err: unknown) => {
-      log("error", "failed to load icon set", { error: err instanceof Error ? err.message : String(err) });
+      log("error", "failed to load icon set", { error: errorMessage(err) });
     });
   });
 

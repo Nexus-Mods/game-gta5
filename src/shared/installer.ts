@@ -25,6 +25,13 @@ const GAME_ROOT_FOLDERS = new Set(["update", "x64"]);
 const ASI_LOADER_NAMES = new Set(Object.values(GAMES).map((game) => game.asiLoader));
 
 const extensionOf = (filePath: string) => path.extname(filePath).toLowerCase();
+const baseNameOf = (filePath: string) => path.basename(filePath).toLowerCase();
+
+/** ScriptHookV's archive bundles ASI loaders for both editions; the loader is installed as a mod of its own. */
+function withoutScriptHookLoaders(files: readonly string[]): readonly string[] {
+  if (!files.some((file) => baseNameOf(file) === "scripthookv.dll")) return files;
+  return files.filter((file) => !ASI_LOADER_NAMES.has(baseNameOf(file)));
+}
 
 /** An ASI plugin, a script, or a file in a scripts folder. */
 const isPluginFile = (filePath: string) =>
@@ -50,7 +57,7 @@ const packNameFor = (modName: string) =>
 
 function planPacks(files: readonly string[], modName: string): IInstallPlan {
   const packDirs = files
-    .filter((file) => path.basename(file).toLowerCase() === "dlc.rpf")
+    .filter((file) => baseNameOf(file) === "dlc.rpf")
     .map((file) => segmentsOf(file).slice(0, -1));
   const copies: Array<{ source: string; destination: string }> = [];
   const placed = new Set<string>();
@@ -100,9 +107,10 @@ function shallowestPerDestination(plan: IInstallPlan): IInstallPlan {
   return { ...plan, copies: plan.copies.filter(({ source, destination }) => chosen.get(destination.toLowerCase()) === source) };
 }
 
-function planPlugins(files: readonly string[], edition: Edition): IInstallPlan {
+function planPlugins(archiveFiles: readonly string[], edition: Edition): IInstallPlan {
+  const files = withoutScriptHookLoaders(archiveFiles);
   const gameFiles = files.filter((file) => !isDocument(file));
-  if (gameFiles.length === 1 && ASI_LOADER_NAMES.has(path.basename(gameFiles[0]).toLowerCase())) {
+  if (gameFiles.length === 1 && ASI_LOADER_NAMES.has(baseNameOf(gameFiles[0]))) {
     return { modType: ModType.Asi, copies: [{ source: gameFiles[0], destination: GAMES[edition].asiLoader }], unplaced: [] };
   }
   const pluginDirs = new Set(
@@ -138,7 +146,7 @@ export function planInstall(archiveFiles: readonly string[], edition: Edition, m
     archiveFiles.filter((file) => !file.endsWith(path.sep) && !file.endsWith("/")),
     edition,
   );
-  if (files.some((file) => path.basename(file).toLowerCase() === "dlc.rpf")) {
+  if (files.some((file) => baseNameOf(file) === "dlc.rpf")) {
     const packs = planPacks(files, modName);
     if (!packs.unplaced.some(isPluginFile)) {
       return packs;

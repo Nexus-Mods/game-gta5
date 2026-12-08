@@ -2,17 +2,19 @@ import { getFileVersion } from "exe-version";
 import { stat } from "node:fs/promises";
 import path from "node:path";
 
-import { actions, selectors, type types, util } from "@nexusmods/vortex-api";
+import { actions, log, selectors, type types, util } from "@nexusmods/vortex-api";
 
 import { discoveredGame } from "./discovery";
+import { isPageDownload, startDownload } from "./downloads";
 import { needsScriptHookVDotNet } from "./dotnetScripts";
 import { type IGitHubRelease, zipAssetUrl } from "./githubRelease";
-import { ifExists } from "./errors";
+import { errorMessage, ifExists } from "./errors";
 import { ModType } from "./modTypes";
 import { disableOpenIVPlugins, findOpenIVPlugins } from "./openivPlugins";
-import { HookStatus, scriptHookStatus } from "./scriptHook";
+import { HookStatus, scriptHookDownloadUrl, scriptHookStatus } from "./scriptHook";
+import { scriptHookVPlugins } from "./scriptHookPlugins";
 
-const SCRIPTHOOK_URL = "http://www.dev-c.com/gtav/scripthookv/";
+const SCRIPTHOOK_URL = "https://www.dev-c.com/gtav/scripthookv/";
 /** fetched from the authors' own release pages, never bundled */
 const RAGEOPENV_DOWNLOAD = "https://github.com/Chiheb-Bacha/RageOpenV/releases/latest/download/RageOpenV.zip";
 const ASI_LOADER_DOWNLOAD =
@@ -38,26 +40,6 @@ function fileVersion(filePath: string): string | undefined {
   }
 }
 
-/** Starts a download with Vortex's downloader; resolves with its id once it finishes. */
-function startDownload(api: types.IExtensionApi, urls: string[], modInfo: Record<string, unknown>): Promise<string> {
-  return new Promise<string>((resolve, reject) => {
-    api.events.emit("start-download", urls, modInfo, undefined, (err: Error | null, downloadId: string) =>
-      err ? reject(err) : resolve(downloadId),
-    );
-  });
-}
-
-async function downloadFromBrowser(api: types.IExtensionApi, urls: string[]): Promise<string> {
-  try {
-    return await startDownload(api, urls, {});
-  } catch (err) {
-    if (err instanceof Error && err.name === "DownloadIsHTML") {
-      throw new util.ProcessCanceled("User didn't select a download");
-    }
-    throw err;
-  }
-}
-
 /** Installs a finished download as an enabled ASI-type mod. */
 async function installAsAsiMod(api: types.IExtensionApi, gameId: string, downloadId: string): Promise<void> {
   const modId = await new Promise<string>((resolve, reject) => {
@@ -76,26 +58,47 @@ async function deploy(api: types.IExtensionApi): Promise<void> {
   });
 }
 
-async function installScriptHook(api: types.IExtensionApi, gameId: string): Promise<void> {
+/** dev-c.com only serves its files to requests that come from its page */
+const fromScriptHookPage = (url: string) => (url.includes("<") ? url : `${url}<${SCRIPTHOOK_URL}`);
+
+/** Downloads the zip linked from ScriptHookV's page, or the one the user picks in the browser when that fails. */
+async function downloadScriptHook(api: types.IExtensionApi): Promise<string> {
+  try {
+    const html = await util.rawRequest(SCRIPTHOOK_URL, { encoding: "utf-8", expectedContentType: /^text\/html/ });
+    const zipUrl = scriptHookDownloadUrl(html.toString(), SCRIPTHOOK_URL);
+    if (zipUrl !== undefined) {
+      return await startDownload(api.events, [fromScriptHookPage(zipUrl)], {});
+    }
+    log("warn", "No ScriptHookV zip linked from its page");
+  } catch (err) {
+    log("warn", "ScriptHookV download from its page failed", { error: errorMessage(err) });
+  }
+
   const urls = await api.emitAndAwait<string>("browse-for-download", SCRIPTHOOK_URL, "Download the latest version");
   if (urls === undefined || urls.length === 0) {
     throw new util.UserCanceled();
   }
+  try {
+    return await startDownload(api.events, urls.map(fromScriptHookPage), {});
+  } catch (err) {
+    if (isPageDownload(err)) {
+      throw new util.ProcessCanceled("User didn't select a download");
+    }
+    throw err;
+  }
+}
 
-  const downloadId = await downloadFromBrowser(
-    api,
-    urls.map((url) => (url.includes("<") ? url : `${url}<${SCRIPTHOOK_URL}`)),
-  );
-  await installAsAsiMod(api, gameId, downloadId);
+async function installScriptHook(api: types.IExtensionApi, gameId: string): Promise<void> {
+  await installAsAsiMod(api, gameId, await downloadScriptHook(api));
   await deploy(api);
 }
 
 /** Downloads a release archive with Vortex's downloader and installs it as a mod. */
 async function installFromRelease(api: types.IExtensionApi, gameId: string, url: string, name: string): Promise<void> {
-  await installAsAsiMod(api, gameId, await startDownload(api, [url], { game: gameId, name }));
+  await installAsAsiMod(api, gameId, await startDownload(api.events, [url], { game: gameId, name }));
 }
 
-/** Warns when ScriptHookV is missing or doesn't match the game. */
+/** Warns when plugins that run on ScriptHookV are deployed but ScriptHookV is missing or doesn't match the game. */
 export function checkScriptHookV(api: types.IExtensionApi): Check {
   return async () => {
     const active = activeGame(api);
@@ -109,15 +112,20 @@ export function checkScriptHookV(api: types.IExtensionApi): Check {
     if (status === HookStatus.Current) {
       return undefined;
     }
+    const plugins = await scriptHookVPlugins(gamePath);
+    if (plugins.length === 0) {
+      return undefined;
+    }
 
+    const missing = status === HookStatus.Missing;
+    const problem = missing
+      ? "ScriptHookV is missing."
+      : "ScriptHookV is outdated. The game is version {{gameVersion}}, the hook version {{hookVersion}}.";
     return {
       description: {
-        short: status === HookStatus.Missing ? "ScriptHookV is missing" : "ScriptHookV is outdated",
-        long:
-          status === HookStatus.Missing
-            ? "ScriptHookV is missing. This is required for many mods."
-            : "ScriptHookV is outdated. The game is version {{gameVersion}}, the hook version {{hookVersion}}.",
-        replace: { gameVersion, hookVersion },
+        short: missing ? "ScriptHookV is missing" : "ScriptHookV is outdated",
+        long: `${problem} These plugins run on it: {{plugins}}.`,
+        replace: { gameVersion, hookVersion, plugins: plugins.join(", ") },
       },
       severity: "warning",
       automaticFix: util.toBlue(async () => {
