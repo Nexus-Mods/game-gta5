@@ -4,7 +4,7 @@ import { actions, fs, log, selectors, type types, util } from "@nexusmods/vortex
 
 import GTA5Dashlet from "./Dashlet";
 import InstallDialog from "./InstallDialog";
-import { checkRageOpenV, checkScriptHookV } from "./shared/checks";
+import { checkOpenIVPlugins, checkRageOpenV, checkScriptHookV } from "./shared/checks";
 import { onDidDeploy, onDidPurge } from "./shared/deployHooks";
 import { Edition } from "./shared/edition";
 import { GAMES, gameById, type IGameInfo } from "./shared/games";
@@ -156,6 +156,7 @@ function main(context: types.IExtensionContext) {
 
   context.registerTest("gta5-scripthookv", "gamemode-activated", checkScriptHookV(context.api));
   context.registerTest("gta5-rageopenv", "gamemode-activated", checkRageOpenV(context.api));
+  context.registerTest("gta5-openiv-plugins", "gamemode-activated", checkOpenIVPlugins(context.api));
 
   context.registerDialog("gta5install", InstallDialog, () => ({ state: installerState }));
 

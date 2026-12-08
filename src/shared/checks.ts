@@ -7,6 +7,7 @@ import { actions, selectors, type types, util } from "@nexusmods/vortex-api";
 import { discoveredGame } from "./discovery";
 import { ifExists } from "./errors";
 import { ModType } from "./modTypes";
+import { disableOpenIVPlugins, findOpenIVPlugins } from "./openivPlugins";
 import { HookStatus, scriptHookStatus } from "./scriptHook";
 
 const SCRIPTHOOK_URL = "http://www.dev-c.com/gtav/scripthookv/";
@@ -118,6 +119,33 @@ export function checkScriptHookV(api: types.IExtensionApi): Check {
           await installScriptHook(api, game.gameId);
         }
       }),
+    };
+  };
+}
+
+/** Warns when OpenIV.asi or OpenRPF.asi sits beside RageOpenV; RageOpenV's author says to remove them. */
+export function checkOpenIVPlugins(api: types.IExtensionApi): Check {
+  return async () => {
+    const active = activeGame(api);
+    if (active === undefined) {
+      return undefined;
+    }
+    const { gamePath } = active;
+    const plugins = await findOpenIVPlugins(gamePath);
+    if (plugins.length === 0) {
+      return undefined;
+    }
+
+    return {
+      description: {
+        short: "OpenIV plugin conflicts with RageOpenV",
+        long:
+          "OpenIV's plugins load mods from the mods folder the way RageOpenV does and shouldn't run beside it. "
+          + "Found: {{plugins}}. Fix renames them to end in .disabled; rename them back to undo.",
+        replace: { plugins: plugins.join(" and ") },
+      },
+      severity: "warning",
+      automaticFix: util.toBlue(() => disableOpenIVPlugins(gamePath)),
     };
   };
 }
