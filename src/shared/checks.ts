@@ -5,6 +5,8 @@ import path from "node:path";
 import { actions, selectors, type types, util } from "@nexusmods/vortex-api";
 
 import { discoveredGame } from "./discovery";
+import { needsScriptHookVDotNet } from "./dotnetScripts";
+import { type IGitHubRelease, zipAssetUrl } from "./githubRelease";
 import { ifExists } from "./errors";
 import { ModType } from "./modTypes";
 import { disableOpenIVPlugins, findOpenIVPlugins } from "./openivPlugins";
@@ -15,6 +17,11 @@ const SCRIPTHOOK_URL = "http://www.dev-c.com/gtav/scripthookv/";
 const RAGEOPENV_DOWNLOAD = "https://github.com/Chiheb-Bacha/RageOpenV/releases/latest/download/RageOpenV.zip";
 const ASI_LOADER_DOWNLOAD =
   "https://github.com/ThirteenAG/Ultimate-ASI-Loader/releases/latest/download/Ultimate-ASI-Loader-NoPDB_x64.zip";
+/** the release's asset name carries its version, so the link is looked up per download */
+const SHVDNE_RELEASE = "https://api.github.com/repos/Chiheb-Bacha/ScriptHookVDotNetEnhanced/releases/latest";
+
+/** The check event raised once a deployment has finished writing the game folder. */
+export const DEPLOYED_CHECK_EVENT = "gta5-deployed";
 
 type Check = () => Promise<types.ITestResult | undefined>;
 
@@ -117,6 +124,45 @@ export function checkScriptHookV(api: types.IExtensionApi): Check {
         // the user may have updated the hook since the check ran
         if (scriptHookStatus(fileVersion(path.join(gamePath, "ScriptHookV.dll")), gameVersion, game.edition) !== HookStatus.Current) {
           await installScriptHook(api, game.gameId);
+        }
+      }),
+    };
+  };
+}
+
+/** The zip of a repository's latest release, from its api.github.com `releases/latest` URL. */
+async function latestZipUrl(releaseApiUrl: string): Promise<string> {
+  const url = zipAssetUrl(await util.jsonRequest<IGitHubRelease>(releaseApiUrl));
+  if (url === undefined) {
+    throw new Error(`no zip in the latest release at ${releaseApiUrl}`);
+  }
+  return url;
+}
+
+/** Warns when .NET script mods are deployed but ScriptHookVDotNet, which runs them, is missing. */
+export function checkScriptHookVDotNet(api: types.IExtensionApi): Check {
+  return async () => {
+    const active = activeGame(api);
+    if (active === undefined) {
+      return undefined;
+    }
+    const { game, gamePath } = active;
+    if (!(await needsScriptHookVDotNet(gamePath))) {
+      return undefined;
+    }
+
+    return {
+      description: {
+        short: "ScriptHookVDotNet is missing",
+        long:
+          ".NET script mods in the scripts folder need ScriptHookVDotNet. Fix downloads ScriptHookVDotNet Enhanced "
+          + "by Chiheb-Bacha, which runs on both editions, from its official release page and installs it as a mod.",
+      },
+      severity: "warning",
+      automaticFix: util.toBlue(async () => {
+        if (await needsScriptHookVDotNet(gamePath)) {
+          await installFromRelease(api, game.gameId, await latestZipUrl(SHVDNE_RELEASE), "ScriptHookVDotNet Enhanced");
+          await deploy(api);
         }
       }),
     };

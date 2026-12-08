@@ -10,6 +10,7 @@ import { migrateFromOpenIV } from "../deploy/migration";
 import { type IDeployPlan, type IDeployProblem, planDeployment } from "../deploy/planner";
 import type { IArchiveKeys } from "../rpf/crypto";
 import { loadArchiveKeys } from "../rpf/keyStore";
+import { DEPLOYED_CHECK_EVENT } from "./checks";
 import { discoveredGame } from "./discovery";
 import { ifExists } from "./errors";
 import { MOD_TYPE_PATHS, type ModType } from "./modTypes";
@@ -110,6 +111,7 @@ export function onDidDeploy(api: types.IExtensionApi) {
       }
     } finally {
       api.dismissNotification(NOTIFICATION_ID);
+      api.events.emit("trigger-test-run", DEPLOYED_CHECK_EVENT);
     }
   };
 }
