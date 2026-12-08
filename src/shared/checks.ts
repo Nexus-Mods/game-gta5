@@ -1,0 +1,160 @@
+import { getFileVersion } from "exe-version";
+import { stat } from "node:fs/promises";
+import path from "node:path";
+
+import { actions, selectors, type types, util } from "@nexusmods/vortex-api";
+
+import { discoveredGame } from "./discovery";
+import { ifExists } from "./errors";
+import { ModType } from "./modTypes";
+import { HookStatus, scriptHookStatus } from "./scriptHook";
+
+const SCRIPTHOOK_URL = "http://www.dev-c.com/gtav/scripthookv/";
+/** fetched from the authors' own release pages, never bundled */
+const RAGEOPENV_DOWNLOAD = "https://github.com/Chiheb-Bacha/RageOpenV/releases/latest/download/RageOpenV.zip";
+const ASI_LOADER_DOWNLOAD =
+  "https://github.com/ThirteenAG/Ultimate-ASI-Loader/releases/latest/download/Ultimate-ASI-Loader-NoPDB_x64.zip";
+
+type Check = () => Promise<types.ITestResult | undefined>;
+
+const activeGame = (api: types.IExtensionApi) => discoveredGame(api.getState(), selectors.activeGameId(api.getState()));
+
+const exists = async (filePath: string) => (await ifExists(stat(filePath))) !== undefined;
+
+function fileVersion(filePath: string): string | undefined {
+  try {
+    const version = getFileVersion(filePath);
+    return version === "" ? undefined : version;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Starts a download with Vortex's downloader; resolves with its id once it finishes. */
+function startDownload(api: types.IExtensionApi, urls: string[], modInfo: Record<string, unknown>): Promise<string> {
+  return new Promise<string>((resolve, reject) => {
+    api.events.emit("start-download", urls, modInfo, undefined, (err: Error | null, downloadId: string) =>
+      err ? reject(err) : resolve(downloadId),
+    );
+  });
+}
+
+async function downloadFromBrowser(api: types.IExtensionApi, urls: string[]): Promise<string> {
+  try {
+    return await startDownload(api, urls, {});
+  } catch (err) {
+    if (err instanceof Error && err.name === "DownloadIsHTML") {
+      throw new util.ProcessCanceled("User didn't select a download");
+    }
+    throw err;
+  }
+}
+
+/** Installs a finished download as an enabled ASI-type mod. */
+async function installAsAsiMod(api: types.IExtensionApi, gameId: string, downloadId: string): Promise<void> {
+  const modId = await new Promise<string>((resolve, reject) => {
+    api.events.emit("start-install-download", downloadId, true, (err: Error | null, id: string) =>
+      err ? reject(err) : resolve(id),
+    );
+  });
+  const profile = selectors.activeProfile(api.getState());
+  api.store.dispatch(actions.setModType(gameId, modId, ModType.Asi));
+  api.store.dispatch(actions.setModEnabled(profile.id, modId, true));
+}
+
+async function deploy(api: types.IExtensionApi): Promise<void> {
+  await new Promise<void>((resolve, reject) => {
+    api.events.emit("deploy-mods", (err: Error | null) => (err ? reject(err) : resolve()));
+  });
+}
+
+async function installScriptHook(api: types.IExtensionApi, gameId: string): Promise<void> {
+  const urls = await api.emitAndAwait<string>("browse-for-download", SCRIPTHOOK_URL, "Download the latest version");
+  if (urls === undefined || urls.length === 0) {
+    throw new util.UserCanceled();
+  }
+
+  const downloadId = await downloadFromBrowser(
+    api,
+    urls.map((url) => (url.includes("<") ? url : `${url}<${SCRIPTHOOK_URL}`)),
+  );
+  await installAsAsiMod(api, gameId, downloadId);
+  await deploy(api);
+}
+
+/** Downloads a release archive with Vortex's downloader and installs it as a mod. */
+async function installFromRelease(api: types.IExtensionApi, gameId: string, url: string, name: string): Promise<void> {
+  await installAsAsiMod(api, gameId, await startDownload(api, [url], { game: gameId, name }));
+}
+
+/** Warns when ScriptHookV is missing or doesn't match the game. */
+export function checkScriptHookV(api: types.IExtensionApi): Check {
+  return async () => {
+    const active = activeGame(api);
+    if (active === undefined) {
+      return undefined;
+    }
+    const { game, gamePath } = active;
+    const gameVersion = fileVersion(path.join(gamePath, game.exe));
+    const hookVersion = fileVersion(path.join(gamePath, "ScriptHookV.dll"));
+    const status = gameVersion === undefined ? HookStatus.Current : scriptHookStatus(hookVersion, gameVersion, game.edition);
+    if (status === HookStatus.Current) {
+      return undefined;
+    }
+
+    return {
+      description: {
+        short: status === HookStatus.Missing ? "ScriptHookV is missing" : "ScriptHookV is outdated",
+        long:
+          status === HookStatus.Missing
+            ? "ScriptHookV is missing. This is required for many mods."
+            : "ScriptHookV is outdated. The game is version {{gameVersion}}, the hook version {{hookVersion}}.",
+        replace: { gameVersion, hookVersion },
+      },
+      severity: "warning",
+      automaticFix: util.toBlue(async () => {
+        // the user may have updated the hook since the check ran
+        if (scriptHookStatus(fileVersion(path.join(gamePath, "ScriptHookV.dll")), gameVersion, game.edition) !== HookStatus.Current) {
+          await installScriptHook(api, game.gameId);
+        }
+      }),
+    };
+  };
+}
+
+/** Warns when RageOpenV or an ASI loader to run it is missing; without them the game ignores the mods folder. */
+export function checkRageOpenV(api: types.IExtensionApi): Check {
+  return async () => {
+    const active = activeGame(api);
+    if (active === undefined) {
+      return undefined;
+    }
+    const { game, gamePath } = active;
+    const hasRageOpenV = await exists(path.join(gamePath, "RageOpenV.asi"));
+    const loaders = await Promise.all(game.asiLoaders.map((loader) => exists(path.join(gamePath, loader))));
+    const hasLoader = loaders.some((found) => found);
+    if (hasRageOpenV && hasLoader) {
+      return undefined;
+    }
+
+    return {
+      description: {
+        short: hasRageOpenV ? "ASI loader is missing" : "RageOpenV is missing",
+        long:
+          "Mods in the game's mods folder only load with RageOpenV and an ASI loader in the game folder. "
+          + "Fix downloads what's missing from the official release pages (RageOpenV by Chiheb-Bacha, "
+          + "Ultimate ASI Loader by ThirteenAG) and installs it as a mod.",
+      },
+      severity: "warning",
+      automaticFix: util.toBlue(async () => {
+        if (!hasRageOpenV) {
+          await installFromRelease(api, game.gameId, RAGEOPENV_DOWNLOAD, "RageOpenV");
+        }
+        if (!hasLoader) {
+          await installFromRelease(api, game.gameId, ASI_LOADER_DOWNLOAD, "Ultimate ASI Loader");
+        }
+        await deploy(api);
+      }),
+    };
+  };
+}

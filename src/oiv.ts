@@ -1,13 +1,6 @@
-import * as fs from 'fs-extra';
-import * as path from 'path';
+import { readFile, writeFile } from 'node:fs/promises';
+import path from 'node:path';
 import { Builder, parseStringPromise } from 'xml2js';
-
-function setdefault<T>(obj: any, key: PropertyKey, def: T): T {
-  if (!obj.hasOwnProperty(key)) {
-    obj[key] = def;
-  }
-  return obj[key];
-}
 
 interface IOIVFormatPackage {
   version: string;
@@ -34,11 +27,6 @@ type XMLString<M> = string | {
   _: string,
   $: M,
 };
-
-function xmlStringEq(lhs: XMLString<any>, rhs: string): boolean {
-  const lhsX = typeof (lhs) === 'string' ? lhs : lhs._;
-  return lhsX === rhs;
-}
 
 interface IFooterLink {
   footerLink?: string;
@@ -125,7 +113,7 @@ interface IOIVFormat {
   }
 }
 
-export function crowbar(obj: any, path: (string | number)[], def: any): any {
+function crowbar(obj: any, path: (string | number)[], def: any): any {
   let parent = obj;
   let cur = parent[path[0]];
   let length = path.length;
@@ -168,9 +156,8 @@ class OIV {
     this.mOptions = options;
   }
 
-  public static fromFile(filePath: string, options: IOIVOptions): Promise<OIV> {
-    return Promise.resolve(fs.readFile(filePath, { encoding: 'utf8' }))
-      .then(data => OIV.fromData(data, options));
+  public static async fromFile(filePath: string, options: IOIVOptions): Promise<OIV> {
+    return OIV.fromData(await readFile(filePath, { encoding: 'utf8' }), options);
   }
 
   public static fromData(input: string, options: IOIVOptions): Promise<OIV> {
@@ -189,7 +176,7 @@ class OIV {
   }
 
   public save(filePath: string): Promise<void> {
-    return fs.writeFile(filePath, this.toString(), { encoding: 'utf-8' });
+    return writeFile(filePath, this.toString(), { encoding: 'utf-8' });
   }
 
   /**
@@ -201,7 +188,8 @@ class OIV {
   public merge(oivPath: string, sourcePrefix: string): Promise<void> {
     return OIV.fromFile(path.join(oivPath, 'assembly.xml'), this.mOptions)
       .then(oiv => {
-        if (this.mData.package?.content?.[0] === '') {
+        // xml2js parses an empty <content/> element to ''
+        if ((this.mData.package?.content?.[0] as unknown) === '') {
           this.mData.package.content[0] = {};
         }
         const lhs = this.mData.package.content[0];
@@ -232,35 +220,6 @@ class OIV {
   }
 
   /**
-   * set a dlc to be loaded
-   * @param name name of the dlc
-   */
-  public addDLC(name: string) {
-    const archive: IOIVFormatArchive = this.ensureArchive(path.join('update', 'update.rpf'));
-
-    const dlcListPath = path.join('common', 'data', 'dlclist.xml');
-
-    const xmlEdits = setdefault<IOIVFormatXML[]>(archive, 'xml', []);
-    let dlclist = xmlEdits.find(iter => iter.$.path === dlcListPath);
-    if (dlclist === undefined) {
-      dlclist = xmlEdits[xmlEdits.push({
-        $: { path: dlcListPath },
-        add: [],
-        remove: [],
-        replace: [],
-      }) - 1];
-    }
-
-    dlclist.add.push({
-      $: { xpath: '/SMandatoryPacksData/Paths' },
-      item: [ {
-        $: { id: name },
-        _: `dlcpacks:/${name}/`,
-       } as any ],
-    });
-  }
-
-  /**
    * add a file to the archive
    * @param inPath path to the file within the content directory of the oiv
    * @param outPath path to the file in the target archive
@@ -279,7 +238,7 @@ class OIV {
 
     for (let i = 0; i < segments.length - 1; ++i) {
       const subArchives = crowbar(archive, ['archive'], []);
-      archive = subArchives.find(iter => iter.$.path === segments[i]);
+      archive = subArchives.find((iter: IOIVFormatArchive) => iter.$.path === segments[i]);
       if (archive === undefined) {
         archive = subArchives[subArchives.push({
           $: { path: segments[i], createIfNotExist: 'True', type: this.mOptions.rpfVersion },
@@ -301,23 +260,9 @@ class OIV {
     }
   }
 
-  private mergeData(target: any, source: any) {
-    if (Array.isArray(source)) {
-      target.push(...source);
-    } else {
-      Object.keys(source).forEach(key => {
-        if (target[key] === undefined) {
-          target[key] = source[key];
-        } else {
-          this.mergeData(target[key], source[key]);
-        }
-      });
-    }
-  }
-
   private ensureArchive(path: string): IOIVFormatArchive {
     const archives = crowbar(this.mData, ['package', 'content', 0, 'archive'], []);
-    let arch = archives.find(iter => iter.$.path === path);
+    let arch = archives.find((iter: IOIVFormatArchive) => iter.$.path === path);
     if (arch === undefined) {
       arch = archives[archives.push({
         $: { path, createIfNotExist: 'True', type: this.mOptions.rpfVersion },

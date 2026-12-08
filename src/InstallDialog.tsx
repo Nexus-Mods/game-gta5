@@ -1,110 +1,104 @@
-import * as React from 'react';
-import { withTranslation, WithTranslation } from 'react-i18next';
-import { ComponentEx, Modal, FlexLayout } from 'vortex-api';
-import { ListGroup, ListGroupItem, Table, Button, Panel, Alert } from 'react-bootstrap';
-import Select from 'react-select';
+import * as React from "react";
+import { Alert, Button, Table } from "react-bootstrap";
+import { useTranslation } from "react-i18next";
+import Select, { type Option, type Options } from "react-select";
 
-export type IOptions = Array<{ key: string, options: string[] }>;
+import { FlexLayout, Modal } from "@nexusmods/vortex-api";
+
+export type IOptions = Array<{ key: string; options: string[] }>;
 
 export interface IInstallerDialogState {
   options: IOptions;
   text: string;
   labelKey: string;
   labelChoices: string;
-  callback: (err: Error, res: Array<{ key: string, choice: string }>) => void;
-};
+  callback: (err: Error, res: Array<{ key: string; choice: string }>) => void;
+}
 
 export interface IBaseProps {
-  visible: boolean;
-  onHide: () => void;
-  state: IInstallerDialogState;
+  readonly visible: boolean;
+  readonly onHide: () => void;
+  readonly state: Readonly<IInstallerDialogState>;
 }
 
-type IProps = IBaseProps & WithTranslation;
-
-interface IInstallDialogState {
-  choices: Array<{ key: string, choice: string }>;
+interface IPicks {
+  /** the options these picks were made for; a new dialog brings a new array */
+  readonly options: IOptions | undefined;
+  /** keyed by option key */
+  readonly choiceByKey: Readonly<Record<string, string>>;
 }
 
-class InstallDialog extends ComponentEx<IProps, IInstallDialogState> {
-  constructor(props: IProps) {
-    super(props);
+function InstallDialog(props: Readonly<IBaseProps>): React.JSX.Element {
+  const { onHide, state } = props;
+  const { callback, labelKey, labelChoices, options, text } = state;
+  const { t } = useTranslation(["common", "gta5"]);
+  const [picks, setPicks] = React.useState<IPicks>({ options: undefined, choiceByKey: {} });
 
-    this.initState({
-      choices: [],
-    });
-  }
+  const choiceByKey = picks.options === options ? picks.choiceByKey : {};
+  const choices = (options ?? []).map((opt) => ({ key: opt.key, choice: choiceByKey[opt.key] ?? opt.options[0] }));
 
-  public componentWillReceiveProps(newProps: IProps) {
-    if (this.props.state !== newProps.state) {
-      this.nextState.choices = newProps.state.options.map(iter => ({ key: iter.key, choice: iter.options[0] }));
-    }
-  }
+  const pick = (optionKey: string, newValue: Option<string> | Options<string>) => {
+    // the select is single-choice, so it always reports one option
+    const choice = (newValue as Option<string>).value;
+    setPicks((previous) => ({
+      options,
+      choiceByKey: { ...(previous.options === options ? previous.choiceByKey : {}), [optionKey]: choice },
+    }));
+  };
 
-  public render(): JSX.Element {
-    const { t, onHide } = this.props;
-    const { callback, labelKey, labelChoices, options, text } = this.props.state;
-    const { choices } = this.state;
-    return (
-      <Modal id='gta5-installer' show={callback !== undefined} onHide={onHide}>
-        <Modal.Header>
-          <h4>
-            {t('GTA5 Mod Installer')}
-          </h4>
-        </Modal.Header>
-        <Modal.Body>
-          <FlexLayout type='column'>
-            <FlexLayout.Fixed>
-              <Alert bsStyle='info'>
-                {t('Sorry, Vortex can\'t automatically figure out how to install this mod, please select manually.')}
-                <br />
-                {t(text)}
-              </Alert>
-            </FlexLayout.Fixed>
-            <FlexLayout.Flex className='gta5-selection-container'>
-              <Table>
-                <thead>
+  const apply = () => {
+    callback?.(null, choices);
+  };
+
+  return (
+    <Modal id="gta5-installer" show={callback !== undefined} onHide={onHide}>
+      <Modal.Header>
+        <h4>{t("GTA5 Mod Installer")}</h4>
+      </Modal.Header>
+      <Modal.Body>
+        <FlexLayout type="column">
+          <FlexLayout.Fixed>
+            <Alert bsStyle="info">
+              {t("Sorry, Vortex can't automatically figure out how to install this mod, please select manually.")}
+              <br />
+              {t(text)}
+            </Alert>
+          </FlexLayout.Fixed>
+          <FlexLayout.Flex className="gta5-selection-container">
+            <Table>
+              <thead>
+                <tr>
                   <th>{t(labelKey)}</th>
                   <th>{t(labelChoices)}</th>
-                </thead>
-                <tbody>
-                  {(options || []).map((opt, idx) => (
-                    <tr key={idx.toString()}>
-                      <td>{opt.key}</td>
-                      <td>
-                        <Select
-                          className='select-compact'
-                          options={opt.options.map(iter => ({ idx, value: iter, label: iter }))}
-                          value={choices[idx]?.choice}
-                          onChange={this.changeOption}
-                          clearable={false}
-                          autosize={false}
-                          searchable={false}
-                        />
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </Table>
-            </FlexLayout.Flex>
-          </FlexLayout>
-        </Modal.Body>
-        <Modal.Footer>
-          <Button onClick={this.apply}>{t('Continue')}</Button>
-        </Modal.Footer>
-      </Modal>
-    );
-  }
-
-  private apply = () => {
-    if (this.props.state.callback !== undefined) {
-      this.props.state.callback(null, this.state.choices);
-    }
-  }
-
-  private changeOption = (choice: { value: string, label: string, idx: number }) => {
-    this.nextState.choices[choice.idx].choice = choice.value;
-  }
+                </tr>
+              </thead>
+              <tbody>
+                {choices.map((row, rowIdx) => (
+                  <tr key={row.key}>
+                    <td>{row.key}</td>
+                    <td>
+                      <Select
+                        className="select-compact"
+                        options={options[rowIdx].options.map((value) => ({ value, label: value }))}
+                        value={row.choice}
+                        onChange={(newValue) => pick(row.key, newValue)}
+                        clearable={false}
+                        autosize={false}
+                        searchable={false}
+                      />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </Table>
+          </FlexLayout.Flex>
+        </FlexLayout>
+      </Modal.Body>
+      <Modal.Footer>
+        <Button onClick={apply}>{t("Continue")}</Button>
+      </Modal.Footer>
+    </Modal>
+  );
 }
 
-export default withTranslation(['common', 'gta5'])(InstallDialog as any);
+export default InstallDialog;
