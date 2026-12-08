@@ -1,20 +1,17 @@
 {
   "compilerOptions": {
-    "target": "es6",
-    "module": "commonjs",
-    "moduleResolution": "node",
-    "noImplicitAny": false,
-    "removeComments": true,
-    "preserveConstEnums": true,
-    "rootDir": "./src",
-    "outDir": "./out",
+    "target": "es2022",
+    "module": "preserve",
+    "moduleResolution": "bundler",
     "jsx": "react",
-    "sourceMap": false
+    "strict": true,
+    // vortex-api's types are written for the host's strictNullChecks: false
+    "strictNullChecks": false,
+    "esModuleInterop": true,
+    "forceConsistentCasingInFileNames": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "types": ["node"]
   },
-    "exclude": [
-      "node_modules"
-    ],
-  "files": [
-    "src/index.tsx"
-  ]
+  "include": ["src/**/*.ts", "src/**/*.tsx", "typings/**/*.d.ts"]
 }

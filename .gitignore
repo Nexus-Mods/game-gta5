@@ -1,2 +1,9 @@
 node_modules
 dist
+
+# Packaged builds
+*.7z
+
+# Dev tool build output
+tools/rpf-vectors/bin
+tools/rpf-vectors/obj
