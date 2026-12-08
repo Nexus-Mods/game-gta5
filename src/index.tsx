@@ -6,10 +6,11 @@ import GTA5Dashlet from "./Dashlet";
 import InstallDialog from "./InstallDialog";
 import { checkRageOpenV, checkScriptHookV } from "./shared/checks";
 import { onDidDeploy, onDidPurge } from "./shared/deployHooks";
+import { Edition } from "./shared/edition";
 import { GAMES, gameById, type IGameInfo } from "./shared/games";
 import { type IInstallPlan, planInstall } from "./shared/installer";
-import { getNameMap, merge, mergeTest, sanitize } from "./shared/merge";
-import { MOD_TYPE_PATHS, ModType } from "./shared/modTypes";
+import { getNameMap, merge, mergeTest } from "./shared/merge";
+import { MOD_TYPE_PATHS, ModType, PACK_IN_MOD_FOLDER_ATTRIBUTE, modFolder, packModFolder, packModsInModFolders } from "./shared/modTypes";
 import { replacerTargets } from "./shared/nameMap";
 import { DLCPACKS_PATH, MERGED_CONTENT_PATH } from "./shared/paths";
 import { installerState, replacerInstructions } from "./shared/replacer";
@@ -33,7 +34,7 @@ function registerGame(context: types.IExtensionContext, game: IGameInfo): void {
     id: game.gameId,
     name: game.name,
     // the merged output (mod null) goes to the content folder root, so assembly.xml sources share one base
-    mergeMods: (mod) => (mod === null ? "" : sanitize(mod.id)),
+    mergeMods: modFolder,
     queryPath: util.toBlue(() => findGame(game)),
     queryModPath: () => MERGED_CONTENT_PATH,
     logo: "gameart.png",
@@ -106,6 +107,14 @@ function makeInstaller(api: types.IExtensionApi) {
   };
 }
 
+/** Marks the add-on pack mods 0.0.18 installed, so they keep deploying where 0.0.18 put them. */
+async function markPackModsInModFolders(api: types.IExtensionApi, oldVersion: string): Promise<void> {
+  const gameId = GAMES[Edition.Legacy].gameId;
+  for (const modId of packModsInModFolders(oldVersion, api.getState().persistent.mods[gameId] ?? {})) {
+    api.store.dispatch(actions.setModAttribute(gameId, modId, PACK_IN_MOD_FOLDER_ATTRIBUTE, true));
+  }
+}
+
 /** Where a mod type deploys to in the discovered game folder. */
 function modTypePath(api: types.IExtensionApi, modType: ModType) {
   return (game: types.IGame): string => {
@@ -129,7 +138,7 @@ function registerModTypes(context: types.IExtensionContext): void {
   // add-on DLC packs, one folder per pack
   context.registerModType(ModType.DlcPack, 25, isOurs, modTypePath(context.api, ModType.DlcPack), util.toBlue(async (instructions: types.IInstruction[]) =>
     destinations(instructions).some((target) => path.basename(target) === "dlc.rpf"),
-  ), { mergeMods: true });
+  ), { mergeMods: packModFolder });
 
   // whole game archives, loaded from the mods folder by RageOpenV
   context.registerModType(ModType.ArchiveCopy, 25, isOurs, modTypePath(context.api, ModType.ArchiveCopy), util.toBlue(async (instructions: types.IInstruction[]) => {
@@ -143,6 +152,7 @@ function main(context: types.IExtensionContext) {
     registerGame(context, game);
   }
   registerModTypes(context);
+  context.registerMigration((oldVersion) => markPackModsInModFolders(context.api, oldVersion));
 
   context.registerTest("gta5-scripthookv", "gamemode-activated", checkScriptHookV(context.api));
   context.registerTest("gta5-rageopenv", "gamemode-activated", checkRageOpenV(context.api));

@@ -6,6 +6,7 @@ import { log, type types, util } from "@nexusmods/vortex-api";
 import OIV from "../oiv";
 import type { Edition } from "./edition";
 import { gameById } from "./games";
+import { sanitize } from "./modTypes";
 import type { NameMap } from "./nameMap";
 import { runsThroughArchive } from "./paths";
 
@@ -19,11 +20,6 @@ export function getNameMap(edition: Edition): NameMap {
 }
 
 const lowerExt = (filePath: string) => path.extname(filePath).toLowerCase();
-
-/** Mod folders inside the merged content folder are named after the mod id, without separators. */
-export function sanitize(input: string): string {
-  return input.replace(/[._\- ]/g, "");
-}
 
 function isLatin1(input: string): boolean {
   for (let i = 0; i < input.length; ++i) {
