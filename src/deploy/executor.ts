@@ -9,12 +9,12 @@ import { ifExists } from "../shared/errors";
 import { DLCPACKS_PATH, segmentsOf, toSlashes } from "../shared/paths";
 import { buildPackList } from "./dlclist";
 import type { KeysProvider } from "./gameFiles";
-import type { IArchiveChangeSet, IDeployPlan } from "./planner";
+import { GAME_DLCLIST_PATH, type IArchiveChangeSet, type IDeployPlan } from "./planner";
 
 /** Where the record of files Vortex wrote lives, game-relative. */
 export const RECORD_PATH = "mods/vortex-deployment.json";
 const BACKUP_DIR = "mods/.vortex-backup";
-const DLCLIST_PATH = "newmods/common/data/dlclist.xml";
+const LOOSE_DLCLIST_PATH = `newmods/${GAME_DLCLIST_PATH}`;
 const DEPLOYED_PACKS_DIR = toSlashes(DLCPACKS_PATH);
 const VANILLA_PACKS_DIR = "update/x64/dlcpacks";
 const RECORD_VERSION = 1;
@@ -39,6 +39,8 @@ export interface IExecuteOptions {
   /** the merged content folder the plan's sources are relative to */
   readonly contentDir: string;
   readonly keys: KeysProvider;
+  /** the game's own dlclist.xml, read only when there are packs to add to it; undefined when it can't be read */
+  readonly gameDlcList: () => Promise<string | undefined>;
   /** asked before Vortex replaces a file it did not make; true backs the file up and continues */
   readonly confirmReplace: (gameRelativePath: string) => Promise<boolean>;
 }
@@ -185,9 +187,13 @@ export async function executeDeployment(plan: IDeployPlan, options: IExecuteOpti
 
     const packs = [...plan.dlcPacks, ...(await deployedPacks(gamePath))];
     if (packs.length > 0) {
-      const { xml, skipped } = buildPackList(packs);
+      const gameList = await options.gameDlcList();
+      if (gameList === undefined) {
+        throw new Error("the game's own dlclist.xml can't be read");
+      }
+      const { xml, skipped } = buildPackList(gameList, packs);
       result.skippedPacks.push(...skipped);
-      await place(DLCLIST_PATH, (filePath) => writeFile(filePath, xml));
+      await place(LOOSE_DLCLIST_PATH, (filePath) => writeFile(filePath, xml));
     }
     finished = true;
   } finally {

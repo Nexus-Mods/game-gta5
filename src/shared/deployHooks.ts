@@ -7,7 +7,7 @@ import { parseAssembly } from "../deploy/assembly";
 import { DeploymentCanceled, executeDeployment, purgeDeployment } from "../deploy/executor";
 import { archiveExistsIn, openGameFiles } from "../deploy/gameFiles";
 import { migrateFromOpenIV } from "../deploy/migration";
-import { type IDeployPlan, type IDeployProblem, planDeployment } from "../deploy/planner";
+import { GAME_DLCLIST_ARCHIVE, GAME_DLCLIST_PATH, type IDeployProblem, planDeployment } from "../deploy/planner";
 import type { IArchiveKeys } from "../rpf/crypto";
 import { loadArchiveKeys } from "../rpf/keyStore";
 import { DEPLOYED_CHECK_EVENT } from "./checks";
@@ -81,7 +81,7 @@ export function onDidDeploy(api: types.IExtensionApi) {
     api.sendNotification({ id: NOTIFICATION_ID, type: "activity", message: "Building game archives", noDismiss: true });
     try {
       await migrateFromOpenIV(gamePath, deployedPaths(deployment));
-      // loaded on first use: a deployment that touches no archive never needs them
+      // loaded on first use: a deployment that touches no archive and adds no pack never needs them
       let loading: Promise<IArchiveKeys> | undefined;
       const keys = () =>
         (loading ??= loadArchiveKeys({
@@ -90,19 +90,22 @@ export function onDidDeploy(api: types.IExtensionApi) {
         }));
       const assembly = await ifExists(readFile(path.join(contentDir, "assembly.xml"), "utf8"));
       const files = await openGameFiles(gamePath, contentDir, keys);
-      let plan: IDeployPlan;
       try {
-        plan = await planDeployment(assembly === undefined ? [] : parseAssembly(assembly), files, archiveExistsIn(gamePath));
+        const plan = await planDeployment(assembly === undefined ? [] : parseAssembly(assembly), files, archiveExistsIn(gamePath));
+        const result = await executeDeployment(plan, {
+          gamePath,
+          contentDir,
+          keys,
+          gameDlcList: async () => {
+            const content = await files.readOriginal(GAME_DLCLIST_ARCHIVE, GAME_DLCLIST_PATH);
+            return content === undefined ? undefined : new TextDecoder().decode(content);
+          },
+          confirmReplace: (gameRelativePath) => confirmReplace(api, gameRelativePath),
+        });
+        reportProblems(api, plan.problems, result.skippedPacks);
       } finally {
         await files.close();
       }
-      const result = await executeDeployment(plan, {
-        gamePath,
-        contentDir,
-        keys,
-        confirmReplace: (gameRelativePath) => confirmReplace(api, gameRelativePath),
-      });
-      reportProblems(api, plan.problems, result.skippedPacks);
     } catch (err) {
       if (err instanceof DeploymentCanceled) {
         api.sendNotification({ type: "info", message: "Game archives not built: deployment canceled" });

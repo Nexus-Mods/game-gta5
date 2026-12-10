@@ -34,8 +34,9 @@ export interface IDeployPlan {
   readonly problems: IDeployProblem[];
 }
 
-const DLCLIST_ARCHIVE = "update/update.rpf";
-const DLCLIST_PATH = "common/data/dlclist.xml";
+/** Where the game's own dlclist.xml lives: the archive and the path inside it. */
+export const GAME_DLCLIST_ARCHIVE = "update/update.rpf";
+export const GAME_DLCLIST_PATH = "common/data/dlclist.xml";
 const DLCPACK_ITEM = /dlcpacks:\/([^/<\s]+)\/?/gi;
 
 const normalize = toSlashes;
@@ -140,7 +141,7 @@ export async function planDeployment(
           break;
         case "xml": {
           const innerKey = context.prefix + keyOf(command.path);
-          if (context.archive !== undefined && context.archive.path.toLowerCase() === DLCLIST_ARCHIVE && innerKey === DLCLIST_PATH) {
+          if (context.archive !== undefined && context.archive.path.toLowerCase() === GAME_DLCLIST_ARCHIVE && innerKey === GAME_DLCLIST_PATH) {
             dlclistPacks(command.edits, `${context.archive.path}/${innerKey}`);
           } else {
             await edit(context, command.path, false, (content) => {

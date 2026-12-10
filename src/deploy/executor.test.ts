@@ -41,10 +41,13 @@ describe("executeDeployment", () => {
     await rm(root, { recursive: true, force: true });
   });
 
+  const gameDlcList = "<SMandatoryPacksData>\r\n\t<Paths>\r\n\t\t<Item>dlcpacks:/mpBusiness/</Item>\r\n\t</Paths>\r\n</SMandatoryPacksData>\r\n";
+
   const options = (confirmReplace: IExecuteOptions["confirmReplace"] = async () => true): IExecuteOptions => ({
     gamePath,
     contentDir,
     keys: async () => undefined,
+    gameDlcList: async () => gameDlcList,
     confirmReplace,
   });
 
@@ -132,7 +135,7 @@ describe("executeDeployment", () => {
     expect(await readFile(at("mods", "update", "update.rpf"), "utf8")).toBe("made by another tool");
   });
 
-  it("writes the loose dlclist with the plan's packs and the deployed packs the game doesn't ship", async () => {
+  it("writes the loose dlclist from the game's list, the plan's packs and the deployed packs", async () => {
     for (const pack of ["avantcps", "mpheist"]) {
       await mkdir(at("mods", "update", "x64", "dlcpacks", pack), { recursive: true });
       await writeFile(at("mods", "update", "x64", "dlcpacks", pack, "dlc.rpf"), "pack");
@@ -142,8 +145,16 @@ describe("executeDeployment", () => {
     const result = await executeDeployment(plan({ dlcPacks: ["dcdev", "bad/name"] }), options());
 
     const dlclist = await readFile(at("newmods", "common", "data", "dlclist.xml"), "utf8");
-    expect([...dlclist.matchAll(/dlcpacks:\/([^/]+)\//g)].map((match) => match[1])).toEqual(["dcdev", "avantcps"]);
+    expect([...dlclist.matchAll(/dlcpacks:\/([^/]+)\//g)].map((match) => match[1])).toEqual(["mpBusiness", "dcdev", "avantcps"]);
     expect(result.skippedPacks).toEqual(["bad/name"]);
+  });
+
+  it("writes no dlclist when the game's own list can't be read", async () => {
+    await expect(
+      executeDeployment(plan({ dlcPacks: ["dcdev"] }), { ...options(), gameDlcList: async () => undefined }),
+    ).rejects.toThrow(/dlclist/);
+
+    expect(await exists(at("newmods", "common", "data", "dlclist.xml"))).toBe(false);
   });
 
   it("copies content-level files into the game folder and purge removes them", async () => {
