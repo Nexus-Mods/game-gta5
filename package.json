@@ -1,7 +1,7 @@
 {
   "name": "game-gta5",
   "description": "Vortex support for Grand Theft Auto V",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "repository": "https://github.com/Nexus-Mods/game-gta5",
   "bugs": "https://github.com/Nexus-Mods/game-gta5/issues",
   "main": "./dist/index.js",
@@ -10,12 +10,13 @@
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run",
     "bundle": "node ./build.mjs",
-    "build": "pnpm run bundle && extractInfo",
+    "build": "pnpm run bundle && extractInfo && node ./script/info-game-id.mjs",
     "pack": "pnpm run test && pnpm run build && node ./script/package.mjs",
     "pack-dev": "pnpm run build && node ./script/package.mjs --dev"
   },
   "config": {
-    "game": "GTA V"
+    "game": "GTA V",
+    "gameId": 7627
   },
   "author": "Black Tree Gaming Ltd.",
   "license": "GPL-3.0",
