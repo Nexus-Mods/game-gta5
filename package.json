@@ -1,7 +1,7 @@
 {
   "name": "game-gta5",
   "description": "Vortex support for Grand Theft Auto V",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "repository": "https://github.com/Nexus-Mods/game-gta5",
   "bugs": "https://github.com/Nexus-Mods/game-gta5/issues",
   "main": "./dist/index.js",
