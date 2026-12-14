@@ -21,6 +21,8 @@ const EDITION_WORDS: Record<Edition, RegExp> = {
 };
 const PLUGIN_EXTENSIONS = new Set([".asi", ".dll"]);
 const GAME_ROOT_FOLDERS = new Set(["update", "x64"]);
+/** folders an ASI mod installs into where a document is a readme; one deeper is data a plugin loads */
+const README_FOLDERS = new Set([".", "scripts"]);
 /** names an ASI loader ships under; a lone one is installed under the name the edition loads */
 const ASI_LOADER_NAMES = new Set(Object.values(GAMES).map((game) => game.asiLoader));
 
@@ -107,6 +109,17 @@ function shallowestPerDestination(plan: IInstallPlan): IInstallPlan {
   return { ...plan, copies: plan.copies.filter(({ source, destination }) => chosen.get(destination.toLowerCase()) === source) };
 }
 
+/** Where a file of an ASI mod lands in the game folder; undefined when it is outside the scripts and plugin folders. */
+function pluginDestinationOf(segments: readonly string[], pluginDirs: ReadonlySet<string>): string | undefined {
+  const scriptsIndex = segments.findIndex((part, i) => i < segments.length - 1 && part.toLowerCase() === "scripts");
+  if (scriptsIndex !== -1) return path.join("scripts", ...segments.slice(scriptsIndex + 1));
+  // the deepest plugin folder holding the file, so a variant in a subfolder lands where the main copy does
+  const pluginDir = [...pluginDirs]
+    .filter((dir) => dir === "" || segments.join("/").startsWith(`${dir}/`))
+    .sort((a, b) => b.length - a.length)[0];
+  return pluginDir === undefined ? undefined : path.join(...segments.slice(segmentsOf(pluginDir).length));
+}
+
 function planPlugins(archiveFiles: readonly string[], edition: Edition): IInstallPlan {
   const files = withoutScriptHookLoaders(archiveFiles);
   const gameFiles = files.filter((file) => !isDocument(file));
@@ -118,19 +131,12 @@ function planPlugins(archiveFiles: readonly string[], edition: Edition): IInstal
   );
   const copies: Array<{ source: string; destination: string }> = [];
   const unplaced: string[] = [];
-  for (const file of files.filter((candidate) => !isDocument(candidate))) {
-    const segments = segmentsOf(file);
-    const scriptsIndex = segments.findIndex((part, i) => i < segments.length - 1 && part.toLowerCase() === "scripts");
-    // the deepest plugin folder holding the file, so a variant in a subfolder lands where the main copy does
-    const pluginDir = [...pluginDirs]
-      .filter((dir) => dir === "" || segments.join("/").startsWith(`${dir}/`))
-      .sort((a, b) => b.length - a.length)[0];
-    if (scriptsIndex !== -1) {
-      copies.push({ source: file, destination: path.join("scripts", ...segments.slice(scriptsIndex + 1)) });
-    } else if (pluginDir !== undefined) {
-      copies.push({ source: file, destination: path.join(...segments.slice(pluginDir === "" ? 0 : pluginDir.split("/").length)) });
-    } else {
-      unplaced.push(file);
+  for (const file of files) {
+    const destination = pluginDestinationOf(segmentsOf(file), pluginDirs);
+    if (destination === undefined) {
+      if (!isDocument(file)) unplaced.push(file);
+    } else if (!isDocument(file) || !README_FOLDERS.has(path.dirname(destination))) {
+      copies.push({ source: file, destination });
     }
   }
   return shallowestPerDestination({ modType: ModType.Asi, copies, unplaced });
@@ -139,7 +145,8 @@ function planPlugins(archiveFiles: readonly string[], edition: Edition): IInstal
 /**
  * How to install an archive's files for one edition. A mod gets the type of its main content, in this order:
  * add-on packs, OIV packages, whole game archives, ASI plugins and scripts, and otherwise loose game files for the
- * replacer. Documentation is ignored; other files that don't fit the type are listed as unplaced.
+ * replacer. Readmes and screenshots are ignored, except in a plugin's own folders; other files that don't fit the type
+ * are listed as unplaced.
  */
 export function planInstall(archiveFiles: readonly string[], edition: Edition, modName: string): IInstallPlan {
   const files = forEdition(

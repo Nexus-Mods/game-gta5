@@ -126,6 +126,31 @@ describe("planInstall", () => {
     ]);
   });
 
+  it("installs every file in an ASI plugin's own folders and skips the readmes beside the plugin", () => {
+    const files = [
+      "Menyoo.asi",
+      "Readme.txt",
+      archive("menyooStuff", "menyooConfig.ini"),
+      archive("menyooStuff", "PropList.txt"),
+      archive("menyooStuff", "Graphics", "Speedo", "bg_cyan.png"),
+    ];
+
+    const plan = planInstall(files, Edition.Legacy, "Menyoo");
+
+    expect(plan.copies).toEqual([copy(files[0], "Menyoo.asi"), copy(files[2], files[2]), copy(files[3], files[3]), copy(files[4], files[4])]);
+    expect(plan.unplaced).toEqual([]);
+  });
+
+  it("installs every file in a script's own folders and skips the readmes in the scripts folder", () => {
+    const files = [
+      archive("scripts", "Trainer.dll"),
+      archive("scripts", "readme.txt"),
+      archive("scripts", "Trainer", "names.txt"),
+    ];
+
+    expect(planInstall(files, Edition.Legacy, "Trainer").copies).toEqual([copy(files[0], files[0]), copy(files[2], files[2])]);
+  });
+
   it.each([
     ["the nested copy first", [archive("RageOpenV_MoreLogs", "RageOpenV.asi"), "RageOpenV.asi", "README.txt"]],
     ["the root copy first", ["RageOpenV.asi", archive("RageOpenV_MoreLogs", "RageOpenV.asi"), "README.txt"]],
