@@ -13,6 +13,30 @@ export interface IReplacerTarget {
 
 const nativePath = (archivePath: string) => path.join(...segmentsOf(archivePath));
 
+/** update.rpf and update2.rpf in the update folder, which hold the game folders the base archives hold */
+export const isUpdateArchive = (archiveName: string) => /^update\d*\.rpf$/i.test(archiveName);
+
+/** The game folder a base archive holds: x64?.rpf holds x64, common.rpf holds common. */
+export function baseArchiveFolder(archiveName: string): string | undefined {
+  if (/^x64[a-z]\.rpf$/i.test(archiveName)) return "x64";
+  return /^common\.rpf$/i.test(archiveName) ? "common" : undefined;
+}
+
+/** Where the game loads a file of an update or base archive from, lower-case; undefined for other archives. */
+function loadedPathOf(archivePath: string): { readonly fromUpdate: boolean; readonly gamePath: string } | undefined {
+  const [first = "", second = "", ...rest] = segmentsOf(archivePath.toLowerCase());
+  if (first === "update" && isUpdateArchive(second)) return { fromUpdate: true, gamePath: rest.join("/") };
+  const folder = baseArchiveFolder(first);
+  return folder === undefined ? undefined : { fromUpdate: false, gamePath: [folder, second, ...rest].join("/") };
+}
+
+/** A file name's archive paths, without the base archive copies an update archive overrides. */
+export function withoutOverriddenCopies(archivePaths: readonly string[]): string[] {
+  const loaded = archivePaths.map(loadedPathOf);
+  const updated = new Set(loaded.filter((loadedPath) => loadedPath?.fromUpdate).map((loadedPath) => loadedPath.gamePath));
+  return archivePaths.filter((_, i) => loaded[i] === undefined || loaded[i].fromUpdate || !updated.has(loaded[i].gamePath));
+}
+
 /**
  * Where a replacer's files go: known game file names to the archive paths they live at, and files whose own path
  * already runs through a game archive to that path. Other game files are unplaced; documentation is ignored.
