@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.4]
+
+### Fixed
+
+- Replacers for files in any of the game's archives install, such as a new night sky for x64a.rpf, and replacers for files a game update changed go to the updated copy without asking.
+
 ## [0.1.3]
 
 ### Fixed
