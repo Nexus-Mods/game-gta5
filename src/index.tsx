@@ -55,24 +55,30 @@ function registerGame(context: types.IExtensionContext, game: IGameInfo): void {
   });
 }
 
-function notifyUnplaced(api: types.IExtensionApi, modName: string, unplaced: readonly string[]): void {
-  if (unplaced.length === 0) {
+interface IFilesNotice {
+  /** unique per mod together with the mod name */
+  readonly id: string;
+  readonly type: types.INotification["type"];
+  readonly message: string;
+  readonly title: string;
+  /** shown above the list of files */
+  readonly text: string;
+}
+
+function notifyFiles(api: types.IExtensionApi, modName: string, files: readonly string[], notice: IFilesNotice): void {
+  if (files.length === 0) {
     return;
   }
   api.sendNotification({
-    type: "warning",
-    message: "{{count}} files of {{mod}} weren't installed",
-    replace: { count: unplaced.length, mod: modName },
+    id: `gta5-${notice.id}-${modName}`,
+    type: notice.type,
+    message: notice.message,
+    replace: { count: files.length, mod: modName },
     actions: [
       {
         title: "More",
         action: () => {
-          api.showDialog(
-            "info",
-            "Files not installed",
-            { text: "Vortex doesn't know where these files go in the game:\n\n" + unplaced.join("\n") },
-            [{ label: "Close" }],
-          );
+          api.showDialog("info", notice.title, { text: `${notice.text}\n\n${files.join("\n")}` }, [{ label: "Close" }]);
         },
       },
     ],
@@ -97,13 +103,24 @@ function makeInstaller(api: types.IExtensionApi) {
     const modName = path.basename(archivePath ?? destinationPath, path.extname(archivePath ?? destinationPath));
     const plan = planInstall(files, game.edition, modName);
     let instructions: types.IInstruction[] = plan.copies.map((copy) => ({ type: "copy", ...copy }));
-    let unplaced = [...plan.unplaced];
     if (plan.replacer !== undefined) {
       const replaced = replacerTargets(plan.replacer, getNameMap(game.edition));
       instructions = await replacerInstructions(replaced.targets);
-      unplaced = [...unplaced, ...replaced.unplaced];
+      notifyFiles(api, modName, replaced.unplaced, {
+        id: "unplaced",
+        type: "warning",
+        message: "{{count}} files of {{mod}} weren't installed",
+        title: "Files not installed",
+        text: "Vortex doesn't know where these files go in the game:",
+      });
     }
-    notifyUnplaced(api, modName, unplaced);
+    notifyFiles(api, modName, plan.leftOut, {
+      id: "left-out",
+      type: "info",
+      message: "{{mod}} installed without {{count}} extra files",
+      title: "Extra files left out",
+      text: `${modName} installs from ${plan.mainContent}. These files sit beside it, often as optional alternatives, so they were left out:`,
+    });
     return { instructions: [...instructions, ...modTypeInstruction(plan)] };
   };
 }

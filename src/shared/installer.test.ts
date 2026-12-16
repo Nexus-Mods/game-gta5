@@ -2,7 +2,7 @@ import * as path from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { Edition } from "./edition";
-import { planInstall } from "./installer";
+import { MainContent, planInstall } from "./installer";
 import { ModType } from "./modTypes";
 
 const archive = (...segments: string[]) => path.join(...segments);
@@ -26,7 +26,7 @@ describe("planInstall", () => {
         copy(files[1], archive("m4comp", "dlc.rpf")),
         copy(files[2], archive("rs6", "dlc.rpf")),
       ]);
-      expect(plan.unplaced).toEqual([]);
+      expect(plan.leftOut).toEqual([]);
     });
 
     it("names a dlc.rpf at the archive root after the mod", () => {
@@ -55,10 +55,10 @@ describe("planInstall", () => {
       expect(planInstall(files, Edition.Enhanced, "Classic Mustang").copies).toEqual([copy(files[0], archive("mustang", "dlc.rpf"))]);
     });
 
-    it("lists game files that aren't part of a pack as unplaced", () => {
+    it("leaves out game files that aren't part of a pack", () => {
       const files = [archive("pack", "dlc.rpf"), archive("extra", "handling.meta")];
 
-      expect(planInstall(files, Edition.Enhanced, "Pack").unplaced).toEqual([files[1]]);
+      expect(planInstall(files, Edition.Enhanced, "Pack").leftOut).toEqual([files[1]]);
     });
 
     it("installs a pack that ships ASI plugins and scripts to the game folder, with the pack at its dlcpacks path", () => {
@@ -73,13 +73,14 @@ describe("planInstall", () => {
       const plan = planInstall(files, Edition.Legacy, "Dismemberment Revanced");
 
       expect(plan.modType).toBe(ModType.Asi);
+      expect(plan.mainContent).toBe(MainContent.PacksAndPlugins);
       expect(plan.copies).toEqual([
         copy(files[0], archive("mods", "update", "x64", "dlcpacks", "dismemberment", "dlc.rpf")),
         copy(files[1], "DismembermentASI.asi"),
         copy(files[2], archive("scripts", "DismembermentRevanced.dll")),
         copy(files[3], archive("scripts", "DismembermentRevanced.ini")),
       ]);
-      expect(plan.unplaced).toEqual([]);
+      expect(plan.leftOut).toEqual([]);
     });
   });
 
@@ -90,6 +91,19 @@ describe("planInstall", () => {
 
     expect(plan.modType).toBe(ModType.Default);
     expect(plan.copies).toEqual([copy(files[0], "mod.oiv")]);
+  });
+
+  it("leaves out the files beside an OIV package", () => {
+    const files = [
+      "ImprovementsInGore.oiv",
+      archive("OPTIONAL ADD-ONS", "2K Blood Splatters", "fxdecal.ytd"),
+      archive("OPTIONAL ADD-ONS", "2K Blood Splatters", "How to Install.txt"),
+    ];
+
+    const plan = planInstall(files, Edition.Enhanced, "Improvements In Gore");
+
+    expect(plan.mainContent).toBe(MainContent.Oiv);
+    expect(plan.leftOut).toEqual([files[1]]);
   });
 
   it("installs whole game archive copies at the game's path", () => {
@@ -138,7 +152,7 @@ describe("planInstall", () => {
     const plan = planInstall(files, Edition.Legacy, "Menyoo");
 
     expect(plan.copies).toEqual([copy(files[0], "Menyoo.asi"), copy(files[2], files[2]), copy(files[3], files[3]), copy(files[4], files[4])]);
-    expect(plan.unplaced).toEqual([]);
+    expect(plan.leftOut).toEqual([]);
   });
 
   it("installs every file in a script's own folders and skips the readmes in the scripts folder", () => {
@@ -170,7 +184,7 @@ describe("planInstall", () => {
     const plan = planInstall(files, Edition.Enhanced, "ScriptHookV_3889.0_1158.13");
 
     expect(plan.copies).toEqual([copy(files[1], "NativeTrainer.asi"), copy(files[2], "ScriptHookV.dll")]);
-    expect(plan.unplaced).toEqual([]);
+    expect(plan.leftOut).toEqual([]);
   });
 
   it("installs the ASI loader that comes with other plugins", () => {

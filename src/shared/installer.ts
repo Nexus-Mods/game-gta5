@@ -5,13 +5,25 @@ import { GAMES } from "./games";
 import { ModType } from "./modTypes";
 import { DLCPACKS_PATH, isDocument, segmentsOf } from "./paths";
 
+/** What a mod installs from, worded for the notice about the files it leaves out. */
+export const MainContent = {
+  Packs: "its add-on packs",
+  PacksAndPlugins: "its add-on packs, plugins and scripts",
+  Oiv: "its OIV package",
+  Archives: "its game archives",
+  Plugins: "its plugins and scripts",
+  LooseFiles: "its loose game files",
+} as const;
+export type MainContent = (typeof MainContent)[keyof typeof MainContent];
+
 export interface IInstallPlan {
   readonly modType: ModType;
+  readonly mainContent: MainContent;
   readonly copies: ReadonlyArray<{ readonly source: string; readonly destination: string }>;
   /** files to map with the replacer's name table instead */
   readonly replacer?: readonly string[];
-  /** game files that don't fit the mod's type */
-  readonly unplaced: readonly string[];
+  /** game files beside the mod's main content, which its type doesn't install */
+  readonly leftOut: readonly string[];
 }
 
 // a word ends at anything but a letter or digit, so "hvyrifle_gen9" names the gen9 variant
@@ -74,7 +86,12 @@ function planPacks(files: readonly string[], modName: string): IInstallPlan {
       }
     }
   }
-  return { modType: ModType.DlcPack, copies, unplaced: files.filter((file) => !placed.has(file) && !isDocument(file)) };
+  return {
+    modType: ModType.DlcPack,
+    mainContent: MainContent.Packs,
+    copies,
+    leftOut: files.filter((file) => !placed.has(file) && !isDocument(file)),
+  };
 }
 
 function gamePathOf(file: string): string | undefined {
@@ -93,7 +110,12 @@ function planArchiveCopies(files: readonly string[]): IInstallPlan {
     .map((file) => ({ source: file, destination: gamePathOf(file) }))
     .filter((entry): entry is { source: string; destination: string } => entry.destination !== undefined);
   const placed = new Set(copies.map((entry) => entry.source));
-  return { modType: ModType.ArchiveCopy, copies, unplaced: files.filter((file) => !placed.has(file) && !isDocument(file)) };
+  return {
+    modType: ModType.ArchiveCopy,
+    mainContent: MainContent.Archives,
+    copies,
+    leftOut: files.filter((file) => !placed.has(file) && !isDocument(file)),
+  };
 }
 
 /** When several files would land on one path, keeps the one nearest the archive root (others are variants). */
@@ -124,29 +146,34 @@ function planPlugins(archiveFiles: readonly string[], edition: Edition): IInstal
   const files = withoutScriptHookLoaders(archiveFiles);
   const gameFiles = files.filter((file) => !isDocument(file));
   if (gameFiles.length === 1 && ASI_LOADER_NAMES.has(baseNameOf(gameFiles[0]))) {
-    return { modType: ModType.Asi, copies: [{ source: gameFiles[0], destination: GAMES[edition].asiLoader }], unplaced: [] };
+    return {
+      modType: ModType.Asi,
+      mainContent: MainContent.Plugins,
+      copies: [{ source: gameFiles[0], destination: GAMES[edition].asiLoader }],
+      leftOut: [],
+    };
   }
   const pluginDirs = new Set(
     files.filter((file) => PLUGIN_EXTENSIONS.has(extensionOf(file))).map((file) => segmentsOf(file).slice(0, -1).join("/")),
   );
   const copies: Array<{ source: string; destination: string }> = [];
-  const unplaced: string[] = [];
+  const leftOut: string[] = [];
   for (const file of files) {
     const destination = pluginDestinationOf(segmentsOf(file), pluginDirs);
     if (destination === undefined) {
-      if (!isDocument(file)) unplaced.push(file);
+      if (!isDocument(file)) leftOut.push(file);
     } else if (!isDocument(file) || !README_FOLDERS.has(path.dirname(destination))) {
       copies.push({ source: file, destination });
     }
   }
-  return shallowestPerDestination({ modType: ModType.Asi, copies, unplaced });
+  return shallowestPerDestination({ modType: ModType.Asi, mainContent: MainContent.Plugins, copies, leftOut });
 }
 
 /**
  * How to install an archive's files for one edition. A mod gets the type of its main content, in this order:
  * add-on packs, OIV packages, whole game archives, ASI plugins and scripts, and otherwise loose game files for the
- * replacer. Readmes and screenshots are ignored, except in a plugin's own folders; other files that don't fit the type
- * are listed as unplaced.
+ * replacer. Readmes and screenshots are ignored, except in a plugin's own folders; other files beside the main content
+ * are left out.
  */
 export function planInstall(archiveFiles: readonly string[], edition: Edition, modName: string): IInstallPlan {
   const files = forEdition(
@@ -155,23 +182,25 @@ export function planInstall(archiveFiles: readonly string[], edition: Edition, m
   );
   if (files.some((file) => baseNameOf(file) === "dlc.rpf")) {
     const packs = planPacks(files, modName);
-    if (!packs.unplaced.some(isPluginFile)) {
+    if (!packs.leftOut.some(isPluginFile)) {
       return packs;
     }
     // plugins and scripts go to the game folder, so the whole mod does, with the packs at their dlcpacks path
-    const plugins = planPlugins(packs.unplaced, edition);
+    const plugins = planPlugins(packs.leftOut, edition);
     return {
       modType: ModType.Asi,
+      mainContent: MainContent.PacksAndPlugins,
       copies: [...packs.copies.map((copy) => ({ ...copy, destination: path.join(DLCPACKS_PATH, copy.destination) })), ...plugins.copies],
-      unplaced: plugins.unplaced,
+      leftOut: plugins.leftOut,
     };
   }
   if (files.some((file) => extensionOf(file) === ".oiv")) {
     const packages = files.filter((file) => extensionOf(file) === ".oiv");
     return {
       modType: ModType.Default,
+      mainContent: MainContent.Oiv,
       copies: packages.map((file) => ({ source: file, destination: path.basename(file) })),
-      unplaced: files.filter((file) => !packages.includes(file) && !isDocument(file)),
+      leftOut: files.filter((file) => !packages.includes(file) && !isDocument(file)),
     };
   }
   if (files.some((file) => extensionOf(file) === ".rpf")) {
@@ -180,5 +209,5 @@ export function planInstall(archiveFiles: readonly string[], edition: Edition, m
   if (files.some(isPluginFile)) {
     return planPlugins(files, edition);
   }
-  return { modType: ModType.Default, copies: [], replacer: files, unplaced: [] };
+  return { modType: ModType.Default, mainContent: MainContent.LooseFiles, copies: [], replacer: files, leftOut: [] };
 }
