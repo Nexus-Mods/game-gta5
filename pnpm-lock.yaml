@@ -10,7 +10,7 @@ importers:
     devDependencies:
       '@nexusmods/vortex-api':
         specifier: 2.10.1
-        version: 2.10.1(@types/bluebird@3.5.20)(bluebird@3.7.2)(fs-extra@9.1.0)(immutability-helper@3.1.1)(minimatch@3.1.5)(react-bootstrap@0.33.1(react@18.3.1))(react-i18next@11.18.6(i18next@21.10.0)(react@18.3.1))(react-redux@7.2.9(react@18.3.1))(react-select@1.3.0(react@18.3.1))(react@18.3.1)(redux-act@1.8.0)(redux-thunk@2.4.2(redux@4.2.1))(redux@4.2.1)(relaxed-json@1.0.3)(semver@7.7.4)(string-template@1.0.0)(uuid@3.4.0)(xml2js@0.5.0)
+        version: 2.10.1(@types/bluebird@3.5.20)(bluebird@3.7.2)(fs-extra@9.1.0)(immutability-helper@3.1.1)(minimatch@3.1.5)(react-bootstrap@0.33.1(react@18.3.1))(react-i18next@11.18.6(i18next@26.3.4(typescript@6.0.3))(react@18.3.1))(react-redux@7.2.9(react@18.3.1))(react-select@1.3.0(react@18.3.1))(react@18.3.1)(redux-act@1.8.0)(redux-thunk@2.4.2(redux@4.2.1))(redux@4.2.1)(relaxed-json@1.0.3)(semver@7.7.4)(string-template@1.0.0)(uuid@3.4.0)(xml2js@0.5.0)
       '@types/node':
         specifier: 24.12.2
         version: 24.12.2
@@ -30,8 +30,8 @@ importers:
         specifier: 0.9.12
         version: 0.9.12
       i18next:
-        specifier: 21.10.0
-        version: 21.10.0
+        specifier: 26.3.4
+        version: 26.3.4(typescript@6.0.3)
       react:
         specifier: 18.3.1
         version: 18.3.1
@@ -40,7 +40,7 @@ importers:
         version: 0.33.1(react@18.3.1)
       react-i18next:
         specifier: 11.18.6
-        version: 11.18.6(i18next@21.10.0)(react@18.3.1)
+        version: 11.18.6(i18next@26.3.4(typescript@6.0.3))(react@18.3.1)
       react-select:
         specifier: 1.3.0
         version: 1.3.0(react@18.3.1)
@@ -665,8 +665,13 @@ packages:
   html-parse-stringify@3.1.0:
     resolution: {integrity: sha512-E0oAXcELOtsXe+BmpJ2EZyedbldPpriV5vICzEuo6xjC/D1lDukOI7KrpfQGF2Qc4wWEy0nk3bFORS2K5ZAhFQ==}
 
-  i18next@21.10.0:
-    resolution: {integrity: sha512-YeuIBmFsGjUfO3qBmMOc0rQaun4mIpGKET5WDwvu8lU7gvwpcariZLNtL0Fzj+zazcHUrlXHiptcFhBMFaxzfg==}
+  i18next@26.3.4:
+    resolution: {integrity: sha512-pa7m0d7pBDqGHZxljT+WPFeyFgQ7P7SciPPo1tTqYuO0z4sqADYhwnBESmmGp/wEof1inwdls/k8ZgTg8rxFHA==}
+    peerDependencies:
+      typescript: ^5 || ^6
+    peerDependenciesMeta:
+      typescript:
+        optional: true
 
   immutability-helper@3.1.1:
     resolution: {integrity: sha512-Q0QaXjPjwIju/28TsugCHNEASwoCcJSyJV3uO1sOIQGI0jKgm9f41Lvz0DZj3n46cNCyAZTsEYoY4C2bVRUzyQ==}
@@ -1202,7 +1207,7 @@ snapshots:
       '@tybys/wasm-util': 0.10.5
     optional: true
 
-  '@nexusmods/vortex-api@2.10.1(@types/bluebird@3.5.20)(bluebird@3.7.2)(fs-extra@9.1.0)(immutability-helper@3.1.1)(minimatch@3.1.5)(react-bootstrap@0.33.1(react@18.3.1))(react-i18next@11.18.6(i18next@21.10.0)(react@18.3.1))(react-redux@7.2.9(react@18.3.1))(react-select@1.3.0(react@18.3.1))(react@18.3.1)(redux-act@1.8.0)(redux-thunk@2.4.2(redux@4.2.1))(redux@4.2.1)(relaxed-json@1.0.3)(semver@7.7.4)(string-template@1.0.0)(uuid@3.4.0)(xml2js@0.5.0)':
+  '@nexusmods/vortex-api@2.10.1(@types/bluebird@3.5.20)(bluebird@3.7.2)(fs-extra@9.1.0)(immutability-helper@3.1.1)(minimatch@3.1.5)(react-bootstrap@0.33.1(react@18.3.1))(react-i18next@11.18.6(i18next@26.3.4(typescript@6.0.3))(react@18.3.1))(react-redux@7.2.9(react@18.3.1))(react-select@1.3.0(react@18.3.1))(react@18.3.1)(redux-act@1.8.0)(redux-thunk@2.4.2(redux@4.2.1))(redux@4.2.1)(relaxed-json@1.0.3)(semver@7.7.4)(string-template@1.0.0)(uuid@3.4.0)(xml2js@0.5.0)':
     dependencies:
       '@types/bluebird': 3.5.20
       bluebird: 3.7.2
@@ -1211,7 +1216,7 @@ snapshots:
       minimatch: 3.1.5
       react: 18.3.1
       react-bootstrap: 0.33.1(react@18.3.1)
-      react-i18next: 11.18.6(i18next@21.10.0)(react@18.3.1)
+      react-i18next: 11.18.6(i18next@26.3.4(typescript@6.0.3))(react@18.3.1)
       react-redux: 7.2.9(react@18.3.1)
       react-select: 1.3.0(react@18.3.1)
       redux: 4.2.1
@@ -1538,9 +1543,9 @@ snapshots:
     dependencies:
       void-elements: 3.1.0
 
-  i18next@21.10.0:
-    dependencies:
-      '@babel/runtime': 7.29.17
+  i18next@26.3.4(typescript@6.0.3):
+    optionalDependencies:
+      typescript: 6.0.3
 
   immutability-helper@3.1.1: {}
 
@@ -1668,11 +1673,11 @@ snapshots:
       uncontrollable: 7.2.1(react@18.3.1)
       warning: 3.0.0
 
-  react-i18next@11.18.6(i18next@21.10.0)(react@18.3.1):
+  react-i18next@11.18.6(i18next@26.3.4(typescript@6.0.3))(react@18.3.1):
     dependencies:
       '@babel/runtime': 7.29.17
       html-parse-stringify: 3.1.0
-      i18next: 21.10.0
+      i18next: 26.3.4(typescript@6.0.3)
       react: 18.3.1
 
   react-input-autosize@2.2.2(react@18.3.1):
