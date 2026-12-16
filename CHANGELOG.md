@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.5]
+
+### Fixed
+
+- The game loads when a mod replaces a file of 16 MB or more in its archives, such as the blood textures of Improvements in Gore.
+
 ## [0.1.4]
 
 ### Fixed
