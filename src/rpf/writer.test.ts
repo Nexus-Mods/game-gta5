@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { text, utf8 } from "../testing/helpers";
 import fixture from "./__fixtures__/codewalker-open.json";
-import { RpfEncryption, type RpfEntry } from "./format";
+import { RESOURCE_SIZE_IN_HEADER, RpfEncryption, type RpfEntry } from "./format";
 import { extractFile, findEntry, openNested, readArchive, readEntryRaw, type IRpfArchive } from "./reader";
 import { rebuildArchive } from "./writer";
 
@@ -104,6 +104,18 @@ describe("rebuildArchive", () => {
     expect(new Uint8Array(await readEntryRaw(built.file, built.archive, entry))).toEqual(
       new Uint8Array(rsc7(0x90000002, 0x40000001, payload)),
     );
+  });
+
+  it("stores the size of a resource of 16 MB or more", async () => {
+    const data = rsc7(0x90000002, 0x40000001, new Uint8Array(RESOURCE_SIZE_IN_HEADER - 16));
+    const built = await rebuild({ put: new Map([["x64/large.ytd", data]]), remove: new Set() });
+
+    expect(findEntry(built.archive, "x64/large.ytd")).toMatchObject({
+      kind: "resource",
+      storedSize: data.length,
+      systemFlags: 0x90000002,
+      graphicsFlags: 0x40000001,
+    });
   });
 
   it("creates a new archive from changes alone", async () => {

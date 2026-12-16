@@ -8,6 +8,20 @@ export const RSC7_MAGIC = 0x37435352;
 /** A resource's stored size field holds this when the real size lives in its RSC7 header. */
 export const RESOURCE_SIZE_IN_HEADER = 0xffffff;
 
+/** The size a resource header holds in bytes 2, 5, 7 and 14. */
+export const resourceSizeFromHeader = (header: Uint8Array) =>
+  (header[7] | (header[14] << 8) | (header[5] << 16) | (header[2] << 24)) >>> 0;
+
+/** A copy of a resource's 16-byte header with `size` in bytes 2, 5, 7 and 14. */
+export function resourceHeaderWithSize(header: Uint8Array, size: number): Uint8Array {
+  const sized = header.slice(0, 16);
+  sized[2] = size >>> 24;
+  sized[5] = size >>> 16;
+  sized[14] = size >>> 8;
+  sized[7] = size;
+  return sized;
+}
+
 export const RpfEncryption = {
   None: 0,
   Open: 0x4e45504f,

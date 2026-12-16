@@ -9,6 +9,7 @@ import {
   ENTRY_SIZE,
   type IRpfDirectory,
   RESOURCE_SIZE_IN_HEADER,
+  resourceSizeFromHeader,
   RPF7_MAGIC,
   RpfEncryption,
   type RpfEntry,
@@ -111,7 +112,7 @@ export async function readArchive(file: FileHandle, options: IReadArchiveOptions
       let storedSize = entriesData.readUIntLE(at + 2, 3);
       if (storedSize === RESOURCE_SIZE_IN_HEADER) {
         const rsc = await readAt(file, start + blockOffset * BLOCK_SIZE, 16);
-        storedSize = (rsc[7] | (rsc[14] << 8) | (rsc[5] << 16) | (rsc[2] << 24)) >>> 0;
+        storedSize = resourceSizeFromHeader(rsc);
       }
       raw.push({
         entry: {

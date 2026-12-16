@@ -7,6 +7,7 @@ import {
   ENTRY_SIZE,
   headerLength,
   RESOURCE_SIZE_IN_HEADER,
+  resourceHeaderWithSize,
   RPF7_MAGIC,
   RpfEncryption,
   RSC7_MAGIC,
@@ -31,7 +32,7 @@ const COPY_CHUNK = 4 * 1024 * 1024;
 /** Kept as stored bytes, the way the game and CodeWalker expect them. */
 const UNCOMPRESSED_EXTENSIONS = [".rpf", ".awc"];
 
-/** A new binary or resource holds its bytes as stored on disk in `data`. */
+/** A new binary or resource holds its bytes as stored on disk in `data`; a resource's size is written into its header when the entry can't hold it. */
 type PlannedFile =
   | { readonly kind: "copy"; readonly entry: RpfFileEntry; readonly sourceOffset: number }
   | { readonly kind: "binary"; readonly data: Uint8Array; readonly storedSize: number; readonly uncompressedSize: number }
@@ -316,8 +317,13 @@ async function writePlan(
         await copyRange(source, file.sourceOffset, target, at, storedLength(file.entry), buffer);
         break;
       case "binary":
+        await target.write(file.data, 0, file.data.length, at);
+        break;
       case "resource":
         await target.write(file.data, 0, file.data.length, at);
+        if (file.data.length >= RESOURCE_SIZE_IN_HEADER) {
+          await target.write(resourceHeaderWithSize(file.data, file.data.length), 0, 16, at);
+        }
         break;
       case "archive":
         await writePlan(file.plan, source, target, at, buffer);
