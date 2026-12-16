@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.1.5]
 
+### Changed
+
+- Files a mod leaves out beside its main content, such as optional alternatives, show as an info notice that says why, not as a warning.
+
 ### Fixed
 
 - The game loads when a mod replaces a file of 16 MB or more in its archives, such as the blood textures of Improvements in Gore.
