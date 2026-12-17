@@ -68,6 +68,7 @@ describe("planInstall", () => {
         archive("scripts", "DismembermentRevanced.dll"),
         archive("scripts", "DismembermentRevanced.ini"),
         "README.txt",
+        archive("dismemberment", "readme.txt"),
       ];
 
       const plan = planInstall(files, Edition.Legacy, "Dismemberment Revanced");
@@ -81,6 +82,21 @@ describe("planInstall", () => {
         copy(files[3], archive("scripts", "DismembermentRevanced.ini")),
       ]);
       expect(plan.leftOut).toEqual([]);
+    });
+
+    it("installs the images in the script folders of a mod with a pack", () => {
+      const files = [
+        archive("V1.5", "dismemberment", "dlc.rpf"),
+        archive("V1.5", "Mainfolder", "DismembermentASI.asi"),
+        archive("V1.5", "README.txt"),
+        archive("V1.5", "scripts", "Dismemberment.dll"),
+        archive("V1.5", "scripts", "GoreCrosshairs", "xh_aim.png"),
+      ];
+
+      const plan = planInstall(files, Edition.Enhanced, "Dismemberment Ultimate");
+
+      expect(plan.copies).toContainEqual(copy(files[4], archive("scripts", "GoreCrosshairs", "xh_aim.png")));
+      expect(plan.copies.map((entry) => entry.source)).not.toContain(files[2]);
     });
   });
 

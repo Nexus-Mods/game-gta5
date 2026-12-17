@@ -69,18 +69,21 @@ function forEdition(files: readonly string[], edition: Edition): string[] {
 const packNameFor = (modName: string) =>
   modName.toLowerCase().replace(/[^a-z0-9_]+/g, "_").replace(/^_+|_+$/g, "") || "pack";
 
+/** The folders holding a dlc.rpf, as path segments. */
+const packDirsOf = (files: readonly string[]) =>
+  files.filter((file) => baseNameOf(file) === "dlc.rpf").map((file) => segmentsOf(file).slice(0, -1));
+
+const isInDir = (segments: readonly string[], dir: readonly string[]) =>
+  segments.length > dir.length && dir.every((part, i) => segments[i] === part);
+
 function planPacks(files: readonly string[], modName: string): IInstallPlan {
-  const packDirs = files
-    .filter((file) => baseNameOf(file) === "dlc.rpf")
-    .map((file) => segmentsOf(file).slice(0, -1));
   const copies: Array<{ source: string; destination: string }> = [];
   const placed = new Set<string>();
-  for (const packDir of packDirs) {
+  for (const packDir of packDirsOf(files)) {
     const packName = packDir.at(-1) ?? packNameFor(modName);
     for (const file of files) {
       const segments = segmentsOf(file);
-      const inPack = packDir.every((part, i) => segments[i] === part) && segments.length > packDir.length;
-      if (inPack && !placed.has(file) && !isDocument(file)) {
+      if (isInDir(segments, packDir) && !placed.has(file) && !isDocument(file)) {
         copies.push({ source: file, destination: path.join(packName, ...segments.slice(packDir.length)) });
         placed.add(file);
       }
@@ -186,7 +189,11 @@ export function planInstall(archiveFiles: readonly string[], edition: Edition, m
       return packs;
     }
     // plugins and scripts go to the game folder, so the whole mod does, with the packs at their dlcpacks path
-    const plugins = planPlugins(packs.leftOut, edition);
+    const packDirs = packDirsOf(files);
+    const plugins = planPlugins(
+      files.filter((file) => !packDirs.some((packDir) => isInDir(segmentsOf(file), packDir))),
+      edition,
+    );
     return {
       modType: ModType.Asi,
       mainContent: MainContent.PacksAndPlugins,
