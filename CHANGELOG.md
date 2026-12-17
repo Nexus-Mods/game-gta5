@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - The game loads when a mod replaces a file of 16 MB or more in its archives, such as the blood textures of Improvements in Gore.
+- Mods with an add-on pack and scripts, such as Dismemberment Ultimate, install the images and other data files in their script folders.
 
 ## [0.1.4]
 
